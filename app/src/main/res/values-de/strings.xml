@@ -340,4 +340,27 @@
 
     <string name="a11y_color_value">Vorschau der gewählten Farbe</string>
     <string name="a11y_color_swatch">Farbe %1$d</string>
+    <string name="looks_title">Looks</string>
+    <string name="look_vintage">Vintage</string>
+    <string name="look_bw">Schwarz-Weiß</string>
+    <string name="look_cinema">Kino</string>
+    <string name="look_polaroid">Polaroid</string>
+    <string name="look_neon">Neon</string>
+    <string name="look_pastel">Pastell</string>
+    <string name="look_night">Nacht</string>
+    <string name="look_fade">Matt</string>
+    <string name="look_comic">Comic</string>
+    <string name="look_news">Zeitung</string>
+    <string name="look_vhs">VHS</string>
+    <string name="look_cyber">Cyber</string>
+    <string name="filter_grayscale">Schwarz-Weiß</string>
+    <string name="filter_sepia">Sepia</string>
+    <string name="filter_duotone">Duoton</string>
+    <string name="filter_dark_hue">Dunkelton</string>
+    <string name="filter_light_hue">Lichtton</string>
+    <string name="filter_glow">Leuchten</string>
+    <string name="filter_chromatic">Farbsaum</string>
+    <string name="filter_halftone">Raster</string>
+    <string name="filter_glitch">Glitch</string>
+    <string name="filter_comic">Comic</string>
 </resources>

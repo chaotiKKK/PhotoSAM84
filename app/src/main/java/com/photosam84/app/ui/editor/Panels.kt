@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import com.photosam84.app.R
 import com.photosam84.app.domain.model.BlendMode
 import com.photosam84.app.domain.model.FilterType
+import com.photosam84.app.domain.model.LookPresets
 import com.photosam84.app.domain.model.FontChoice
 import com.photosam84.app.domain.model.LayerUi
 import com.photosam84.app.domain.model.SmartFilter
@@ -322,6 +323,15 @@ fun AdjustPanelContent(state: EditorUiState, viewModel: EditorViewModel) {
             PanelChip(stringResource(R.string.smart_filters), tab == 1, { tab = 1 })
         }
         if (tab == 0) {
+            Text(stringResource(R.string.looks_title), style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                LookPresets.ALL.forEachIndexed { index, look ->
+                    PanelChip(stringResource(look.nameRes), false, { viewModel.applyLook(index); tab = 1 })
+                }
+                if (state.activeLayerFilters.isNotEmpty()) {
+                    PanelChip(stringResource(R.string.remove_all_filters), false, { state.activeLayerId?.let { viewModel.clearFilters(it) } })
+                }
+            }
             if (state.recentFilters.isNotEmpty()) {
                 Text(stringResource(R.string.recently_used), style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {

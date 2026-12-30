@@ -72,6 +72,16 @@ uniform float uSharpen;
 uniform float uPixelate;
 uniform float uPosterize;
 uniform float uInvert;
+uniform float uGray;
+uniform float uSepia;
+uniform float uDuo;
+uniform vec3 uDuoDark;
+uniform vec3 uDuoLight;
+uniform float uGlow;
+uniform float uChroma;
+uniform float uHalftone;
+uniform float uGlitch;
+uniform float uComic;
 out vec4 fragColor;
 
 float lum(vec3 c) { return dot(c, vec3(0.30, 0.59, 0.11)); }
@@ -160,6 +170,40 @@ void main() {
             vec4 blurred = (n + src * 2.0) / 6.0;
             src = clamp(src + (src - blurred) * uSharpen, vec4(0.0), vec4(1.0));
         }
+        if (uChroma > 0.01) {
+            vec2 dir = ldoc / uDocSize - 0.5;
+            vec2 offs = dir * (uChroma * 2.0) / uDocSize;
+            float rr = texture(uLayer, clamp(uv + offs, vec2(0.0), vec2(1.0))).r;
+            float bb = texture(uLayer, clamp(uv - offs, vec2(0.0), vec2(1.0))).b;
+            src = vec4(rr, src.g, bb, src.a);
+        }
+        if (uGlitch > 0.01) {
+            float band = floor(ldoc.y / 18.0);
+            if (hash(vec2(band, 3.7)) > 0.72) {
+                float shift = (hash(vec2(band, 11.0)) - 0.5) * 2.0 * uGlitch * 90.0;
+                vec2 guv = clamp(uv + vec2(shift / uDocSize.x, 0.0), vec2(0.0), vec2(1.0));
+                float ca = (hash(vec2(band, 5.0)) - 0.5) * uGlitch * 0.05;
+                src = vec4(
+                    texture(uLayer, clamp(guv + vec2(ca, 0.0), vec2(0.0), vec2(1.0))).r,
+                    texture(uLayer, guv).g,
+                    texture(uLayer, clamp(guv - vec2(ca, 0.0), vec2(0.0), vec2(1.0))).b,
+                    src.a
+                );
+            }
+            float scan = 0.94 + 0.06 * sin(ldoc.y * 1.5708);
+            src.rgb *= mix(1.0, scan, uGlitch);
+        }
+        if (uHalftone > 1.5) {
+            float cs = floor(uHalftone);
+            vec2 cell = floor(ldoc / cs);
+            vec2 cuv = clamp((cell + 0.5) * cs / uDocSize, vec2(0.0), vec2(1.0));
+            vec4 sc = texture(uLayer, cuv);
+            vec3 ink = sc.a > 0.0001 ? clamp(sc.rgb / sc.a, 0.0, 1.0) : vec3(0.0);
+            float rad = sqrt(lum(ink)) * 0.62;
+            float dd = length(ldoc / cs - (cell + 0.5));
+            float dotm = 1.0 - smoothstep(rad - 0.08, rad + 0.02, dd);
+            src = vec4(mix(vec3(0.97), ink, dotm), sc.a);
+        }
         float a = clamp(src.a, 0.0, 1.0);
         vec3 col = a > 0.0001 ? clamp(src.rgb / a, 0.0, 1.0) : vec3(0.0);
         col = col * exp2(uExposure);
@@ -181,6 +225,36 @@ void main() {
             col = floor(col * lv + 0.5) / lv;
         }
         if (uInvert > 0.001) col = mix(col, 1.0 - col, uInvert);
+        if (uGray > 0.001) col = mix(col, vec3(lum(col)), uGray);
+        if (uSepia > 0.001) {
+            float sl = lum(col);
+            vec3 sep = clamp(vec3(sl * 1.10 + 0.06, sl * 0.92 + 0.02, sl * 0.68), 0.0, 1.0);
+            col = mix(col, sep, uSepia);
+        }
+        if (uDuo > 0.001) {
+            float dl = lum(col);
+            vec3 duo = mix(uDuoDark, uDuoLight, smoothstep(0.04, 0.96, dl));
+            col = mix(col, duo, uDuo);
+        }
+        if (uComic > 0.001) {
+            col = floor(col * 5.0 + 0.5) / 5.0;
+            vec2 ct = 1.5 / uDocSize;
+            float l0 = lum(texture(uLayer, clamp(uv + vec2(ct.x, ct.y), vec2(0.0), vec2(1.0))).rgb);
+            float l1 = lum(texture(uLayer, clamp(uv - vec2(ct.x, ct.y), vec2(0.0), vec2(1.0))).rgb);
+            float edge = abs(l0 - l1);
+            col = mix(col, vec3(0.03), clamp(smoothstep(0.10, 0.28, edge) * 1.6 * uComic, 0.0, 1.0));
+        }
+        if (uGlow > 0.001) {
+            vec3 halo = vec3(0.0);
+            float gr = (6.0 + 22.0 * uGlow) / uDocSize.x;
+            for (int i = 0; i < 8; i++) {
+                float ang = float(i) * 0.785398;
+                vec2 go = vec2(cos(ang), sin(ang)) * gr;
+                halo += max(texture(uLayer, clamp(uv + go, vec2(0.0), vec2(1.0))).rgb - 0.55, vec3(0.0));
+            }
+            halo /= 8.0;
+            col = 1.0 - (1.0 - col) * (1.0 - clamp(halo * uGlow * 2.4, 0.0, 1.0));
+        }
         if (uVignette > 0.001) {
             vec2 vc = (ldoc / uDocSize - 0.5) * 2.0;
             float vd = length(vc) / 1.4142;

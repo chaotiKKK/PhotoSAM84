@@ -24,6 +24,7 @@ import com.photosam84.app.domain.model.BrushType
 import com.photosam84.app.domain.model.Document
 import com.photosam84.app.domain.model.DocumentKind
 import com.photosam84.app.domain.model.FilterType
+import com.photosam84.app.domain.model.LookPresets
 import com.photosam84.app.domain.model.FontChoice
 import com.photosam84.app.domain.model.GradientType
 import com.photosam84.app.domain.model.HistoryUi
@@ -860,6 +861,30 @@ class EditorViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /** Applies a complete look: replaces the layer filter stack with the preset stack (undoable). */
+    fun applyLook(index: Int) {
+        val layer = activeLayer() ?: return
+        val preset = LookPresets.ALL.getOrNull(index) ?: return
+        val old = layer.smartFilters.toList()
+        val added = preset.filters.map { (type, overrides) ->
+            SmartFilter(
+                id = UUID.randomUUID().toString(),
+                type = type,
+                values = type.params.associate { it.key to (overrides[it.key] ?: it.default) }
+            )
+        }
+        layer.smartFilters.clear()
+        layer.smartFilters.addAll(added)
+        layer.filterVersion++
+        val newList = added.toList()
+        pushHistory(
+            getString(R.string.history_add_filter) + ": " + getString(preset.nameRes),
+            undo = { layer.smartFilters.clear(); layer.smartFilters.addAll(old); layer.filterVersion++ },
+            redo = { layer.smartFilters.clear(); layer.smartFilters.addAll(newList); layer.filterVersion++ }
+        )
+        toast(getString(preset.nameRes))
     }
 
     fun toggleFavorite(type: FilterType) {

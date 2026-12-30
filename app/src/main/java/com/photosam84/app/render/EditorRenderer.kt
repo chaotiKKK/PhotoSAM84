@@ -384,6 +384,9 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         var cr = 0f; var cg = 0f; var cb = 0f
         var vignette = 0f; var vigSoft = 0.5f; var grain = 0f; var blur = 0f; var sharpen = 0f
         var pixelate = 0f; var posterize = 0f; var invert = 0f
+        var gray = 0f; var sepia = 0f; var duo = 0f
+        var duoDark = floatArrayOf(0.07f, 0.17f, 0.53f); var duoLight = floatArrayOf(0.96f, 0.87f, 0.43f)
+        var glow = 0f; var chroma = 0f; var halftone = 0f; var glitch = 0f; var comic = 0f
         var any = false
         if (layer.effectsEnabled) {
             for (f in layer.smartFilters) {
@@ -407,6 +410,18 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
                     FilterType.PIXELATE -> pixelate = max(pixelate, a)
                     FilterType.POSTERIZE -> posterize = if (posterize == 0f) a else (posterize + a) / 2f
                     FilterType.INVERT -> invert = (invert + a / 100f).coerceAtMost(1f)
+                    FilterType.GRAYSCALE -> gray = max(gray, a / 100f)
+                    FilterType.SEPIA -> sepia = max(sepia, a / 100f)
+                    FilterType.DUOTONE -> {
+                        duo = max(duo, a / 100f)
+                        duoDark = hsvToRgb(f.value("dark"), 0.78f, 0.30f)
+                        duoLight = hsvToRgb(f.value("light"), 0.55f, 0.96f)
+                    }
+                    FilterType.GLOW -> glow = (glow + a / 100f).coerceAtMost(1.5f)
+                    FilterType.CHROMATIC -> chroma = max(chroma, a)
+                    FilterType.HALFTONE -> halftone = max(halftone, a)
+                    FilterType.GLITCH -> glitch = max(glitch, a / 100f)
+                    FilterType.COMIC -> comic = max(comic, a / 100f)
                 }
             }
         }
@@ -428,6 +443,32 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         GLES30.glUniform1f(loc(blendProg, "uPixelate"), pixelate)
         GLES30.glUniform1f(loc(blendProg, "uPosterize"), posterize)
         GLES30.glUniform1f(loc(blendProg, "uInvert"), invert)
+        GLES30.glUniform1f(loc(blendProg, "uGray"), gray.coerceIn(0f, 1f))
+        GLES30.glUniform1f(loc(blendProg, "uSepia"), sepia.coerceIn(0f, 1f))
+        GLES30.glUniform1f(loc(blendProg, "uDuo"), duo.coerceIn(0f, 1f))
+        GLES30.glUniform3f(loc(blendProg, "uDuoDark"), duoDark[0], duoDark[1], duoDark[2])
+        GLES30.glUniform3f(loc(blendProg, "uDuoLight"), duoLight[0], duoLight[1], duoLight[2])
+        GLES30.glUniform1f(loc(blendProg, "uGlow"), glow.coerceIn(0f, 1.5f))
+        GLES30.glUniform1f(loc(blendProg, "uChroma"), chroma.coerceIn(0f, 30f))
+        GLES30.glUniform1f(loc(blendProg, "uHalftone"), halftone)
+        GLES30.glUniform1f(loc(blendProg, "uGlitch"), glitch.coerceIn(0f, 1f))
+        GLES30.glUniform1f(loc(blendProg, "uComic"), comic.coerceIn(0f, 1f))
+    }
+
+    private fun hsvToRgb(hDeg: Float, s: Float, v: Float): FloatArray {
+        val h = ((hDeg % 360f) + 360f) % 360f / 60f
+        val c = v * s
+        val x = c * (1f - kotlin.math.abs(h % 2f - 1f))
+        val m = v - c
+        val (r, g, b) = when (h.toInt()) {
+            0 -> Triple(c, x, 0f)
+            1 -> Triple(x, c, 0f)
+            2 -> Triple(0f, c, x)
+            3 -> Triple(0f, x, c)
+            4 -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        return floatArrayOf(r + m, g + m, b + m)
     }
 
     private fun layerInverseMatrix(t: LayerTransform, cx: Float, cy: Float): FloatArray {
