@@ -363,4 +363,19 @@
     <string name="filter_halftone">Halftone</string>
     <string name="filter_glitch">Glitch</string>
     <string name="filter_comic">Comic</string>
+    <string name="update_title">Update available</string>
+    <string name="update_available_body">Installed: %1$s
+New: %2$s</string>
+    <string name="update_now">Update now</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading update … %1$d %%</string>
+    <string name="update_section">Updates</string>
+    <string name="update_version_line">Installed version: %1$s</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates …</string>
+    <string name="update_up_to_date">You have the latest version.</string>
+    <string name="update_check_failed">Update check failed. Check your connection.</string>
+    <string name="update_download_failed">Update download failed.</string>
+    <string name="update_install_failed">Could not open the update.</string>
+    <string name="update_allow_install">Allow PhotoSAM84 to install unknown apps, then tap "Update now" again.</string>
 </resources>

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TextFields
@@ -54,17 +55,21 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,7 +91,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.photosam84.app.BuildConfig
 import com.photosam84.app.R
+import com.photosam84.app.data.UpdateInfo
 import com.photosam84.app.domain.model.Document
 import com.photosam84.app.ui.HomeUiState
 import com.photosam84.app.ui.HomeViewModel
@@ -109,6 +116,11 @@ fun HomeScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showGestures by remember { mutableStateOf(false) }
     var showOnboarding by remember { mutableStateOf(!state.onboardingDone) }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onOpenUri(uri)
@@ -125,6 +137,7 @@ fun HomeScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -361,6 +374,53 @@ fun HomeScreen(
             })
         }
     }
+    val update = state.updateAvailable
+    if (update != null) {
+        UpdateDialog(
+            state = state,
+            update = update,
+            onUpdate = { viewModel.downloadAndInstallUpdate() },
+            onLater = { viewModel.dismissUpdate() }
+        )
+    }
+}
+
+@Composable
+private fun UpdateDialog(state: HomeUiState, update: UpdateInfo, onUpdate: () -> Unit, onLater: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = { if (!state.updateDownloading) onLater() },
+        title = { Text(stringResource(R.string.update_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    stringResource(R.string.update_available_body, BuildConfig.VERSION_NAME, update.version),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (update.notes.isNotEmpty()) {
+                    Text(
+                        update.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())
+                    )
+                }
+                if (state.updateDownloading) {
+                    LinearProgressIndicator(progress = { state.updateProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        stringResource(R.string.update_downloading, state.updateProgress),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onUpdate, enabled = !state.updateDownloading) { Text(stringResource(R.string.update_now)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onLater, enabled = !state.updateDownloading) { Text(stringResource(R.string.update_later)) }
+        }
+    )
 }
 
 // ---------------------------------------------------------------------------- Dialogs
@@ -540,6 +600,16 @@ private fun SettingsDialog(state: HomeUiState, viewModel: HomeViewModel, onDismi
                 HorizontalDivider()
                 Text(stringResource(R.string.gesture_help_title), style = MaterialTheme.typography.titleMedium)
                 SettingSwitch(stringResource(R.string.one_hand_mode), state.oneHand) { viewModel.setOneHand(it) }
+                HorizontalDivider()
+                Text(stringResource(R.string.update_section), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.update_version_line, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { viewModel.checkForUpdates(manual = true) }, enabled = !state.updateChecking) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null); Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (state.updateChecking) R.string.update_checking else R.string.update_check))
+                }
                 TextButton(onClick = { viewModel.resetOnboarding(); onDismiss() }) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.show_onboarding))
                 }

@@ -1,19 +1,26 @@
 package com.photosam84.app.ui
 
 import android.app.Application
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.photosam84.app.BuildConfig
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.photosam84.app.R
 import com.photosam84.app.data.DocumentRepository
 import com.photosam84.app.data.RecentsStore
 import com.photosam84.app.data.SettingsStore
+import com.photosam84.app.data.UpdateChecker
+import com.photosam84.app.data.UpdateInfo
 import com.photosam84.app.domain.model.Document
 import com.photosam84.app.domain.model.RecentItem
 import com.photosam84.app.editor.EditorSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,7 +44,11 @@ data class HomeUiState(
     val recents: List<RecentItem> = emptyList(),
     val thumbs: Map<String, Bitmap> = emptyMap(),
     val hasAutosave: Boolean = false,
-    val loading: Boolean = false
+    val loading: Boolean = false,
+    val updateAvailable: UpdateInfo? = null,
+    val updateChecking: Boolean = false,
+    val updateDownloading: Boolean = false,
+    val updateProgress: Int = 0
 )
 
 @HiltViewModel
@@ -55,9 +66,78 @@ class HomeViewModel @Inject constructor(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages
 
+    private var updateJob: Job? = null
+
     init {
         loadFromPrefs()
         refreshRecents()
+        checkForUpdates(manual = false)
+    }
+
+    /** Looks up the latest GitHub release. On app start [manual] is false: only a newer version opens the dialog. */
+    fun checkForUpdates(manual: Boolean = true) {
+        if (updateJob?.isActive == true) return
+        val app = getApplication<Application>()
+        _state.value = _state.value.copy(updateChecking = true)
+        updateJob = viewModelScope.launch {
+            val info = runCatching { UpdateChecker.fetchLatest() }.getOrNull()
+            _state.value = _state.value.copy(updateChecking = false)
+            if (info == null) {
+                if (manual) _messages.tryEmit(app.getString(R.string.update_check_failed))
+                return@launch
+            }
+            if (UpdateChecker.isNewer(BuildConfig.VERSION_NAME, info.version)) {
+                _state.value = _state.value.copy(updateAvailable = info)
+            } else if (manual) {
+                _messages.tryEmit(app.getString(R.string.update_up_to_date))
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _state.value = _state.value.copy(updateAvailable = null)
+    }
+
+    fun downloadAndInstallUpdate() {
+        val info = _state.value.updateAvailable ?: return
+        if (_state.value.updateDownloading) return
+        val app = getApplication<Application>()
+        _state.value = _state.value.copy(updateDownloading = true, updateProgress = 0)
+        viewModelScope.launch {
+            try {
+                val apk = UpdateChecker.downloadApk(app, info) { pct ->
+                    viewModelScope.launch(Dispatchers.Main.immediate) {
+                        _state.value = _state.value.copy(updateProgress = pct)
+                    }
+                }
+                _state.value = _state.value.copy(updateDownloading = false, updateProgress = 100)
+                launchInstaller(app, apk)
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(updateDownloading = false)
+                _messages.tryEmit(app.getString(R.string.update_download_failed))
+            }
+        }
+    }
+
+    private fun launchInstaller(app: Application, apk: File) {
+        if (!app.packageManager.canRequestPackageInstalls()) {
+            _messages.tryEmit(app.getString(R.string.update_allow_install))
+            runCatching {
+                app.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return
+        }
+        runCatching {
+            val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", apk)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            app.startActivity(intent)
+        }.onFailure { _messages.tryEmit(app.getString(R.string.update_install_failed)) }
     }
 
     private fun loadFromPrefs() {

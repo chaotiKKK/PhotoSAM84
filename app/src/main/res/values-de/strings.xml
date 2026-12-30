@@ -363,4 +363,19 @@
     <string name="filter_halftone">Raster</string>
     <string name="filter_glitch">Glitch</string>
     <string name="filter_comic">Comic</string>
+    <string name="update_title">Update verfügbar</string>
+    <string name="update_available_body">Installiert: %1$s
+Neu: %2$s</string>
+    <string name="update_now">Jetzt aktualisieren</string>
+    <string name="update_later">Später</string>
+    <string name="update_downloading">Update wird geladen … %1$d %%</string>
+    <string name="update_section">Updates</string>
+    <string name="update_version_line">Installierte Version: %1$s</string>
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_checking">Suche nach Updates …</string>
+    <string name="update_up_to_date">Du hast die neueste Version.</string>
+    <string name="update_check_failed">Update-Suche fehlgeschlagen. Prüfe die Verbindung.</string>
+    <string name="update_download_failed">Update-Download fehlgeschlagen.</string>
+    <string name="update_install_failed">Update konnte nicht geöffnet werden.</string>
+    <string name="update_allow_install">Erlaube PhotoSAM84 „Unbekannte Apps installieren“ und tippe dann erneut auf „Jetzt aktualisieren“.</string>
 </resources>

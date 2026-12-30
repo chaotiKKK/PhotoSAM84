@@ -3,4 +3,5 @@
     <cache-path name="shared" path="share/" />
     <files-path name="projects" path="projects/" />
     <files-path name="autosave" path="autosave/" />
+    <cache-path name="update" path="update/" />
 </paths>
