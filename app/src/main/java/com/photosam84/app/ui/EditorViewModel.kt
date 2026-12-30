@@ -852,8 +852,7 @@ class EditorViewModel @Inject constructor(
         if (old != null && layer != null && current != null && old != current) {
             val idx = layer.smartFilters.indexOfFirst { it.id == filterId }
             if (idx >= 0) {
-                layer.smartFilters[idx] = old
-                layer.filterVersion++
+                // Keep the new value applied; the history entry only records how to go back and forth.
                 pushHistory(
                     getString(R.string.history_adjust_filter) + ": " + getString(current.type.titleRes),
                     undo = { layer.smartFilters[idx] = old; layer.filterVersion++ },

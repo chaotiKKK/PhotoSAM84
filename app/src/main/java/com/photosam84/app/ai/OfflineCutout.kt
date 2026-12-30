@@ -34,11 +34,21 @@ object OfflineCutout {
         fun colorDist(a: Int, b: Int): Int =
             abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b))
 
+        // Reference background colour: average of the border pixels.
+        var refR = 0L; var refG = 0L; var refB = 0L; var refN = 0L
+        fun addRef(c: Int) { refR += Color.red(c); refG += Color.green(c); refB += Color.blue(c); refN++ }
+        for (x in 0 until gw) { addRef(gridColor(x, 0)); addRef(gridColor(x, gh - 1)) }
+        for (y in 0 until gh) { addRef(gridColor(0, y)); addRef(gridColor(gw - 1, y)) }
+        val ref = Color.rgb((refR / refN).toInt(), (refG / refN).toInt(), (refB / refN).toInt())
+        // A background pixel must resemble its neighbour AND the border background. The second rule
+        // stops the region from creeping along soft anti-aliased subject edges into the subject.
+        val refTol = tol * 3 / 2
+
         fun push(gx: Int, gy: Int, fromColor: Int) {
             val i = gy * gw + gx
             if (background[i]) return
             val c = gridColor(gx, gy)
-            if (colorDist(c, fromColor) <= tol) {
+            if (colorDist(c, fromColor) <= tol && colorDist(c, ref) <= refTol) {
                 background[i] = true
                 queue[tail++] = i
             }

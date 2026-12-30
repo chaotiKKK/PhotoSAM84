@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -136,7 +137,11 @@ fun LabeledSlider(
 
 @Composable
 fun PanelChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    FilterChip(selected = selected, onClick = onClick, label = { Text(text) }, modifier = modifier.height(44.dp))
+    FilterChip(
+        selected = selected, onClick = onClick,
+        label = { Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+        modifier = modifier.height(44.dp)
+    )
 }
 
 // ---------------------------------------------------------------------------- Layers panel
@@ -312,9 +317,9 @@ private fun LayerRow(
 fun AdjustPanelContent(state: EditorUiState, viewModel: EditorViewModel) {
     var tab by remember { mutableStateOf(0) } // 0 = library, 1 = layer filters
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             PanelChip(stringResource(R.string.filter_library), tab == 0, { tab = 0 })
-            PanelChip(stringResource(R.string.smart_filters) + " (${state.activeLayerFilters.size})", tab == 1, { tab = 1 })
+            PanelChip(stringResource(R.string.smart_filters), tab == 1, { tab = 1 })
         }
         if (tab == 0) {
             if (state.recentFilters.isNotEmpty()) {
@@ -348,8 +353,9 @@ fun AdjustPanelContent(state: EditorUiState, viewModel: EditorViewModel) {
                         FilledTonalButton(
                             onClick = { viewModel.addFilter(type); tab = 1 },
                             enabled = state.activeLayerId != null,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                             modifier = Modifier.height(42.dp)
-                        ) { Text(stringResource(R.string.add_filter)) }
+                        ) { Text(stringResource(R.string.add_filter), maxLines = 1, softWrap = false) }
                     }
                     HorizontalDivider()
                 }

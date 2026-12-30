@@ -306,11 +306,14 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
                         session.onPanelSwipe?.invoke(edge)
                         vibrate(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                         return true
-                    } else if (hypot(dx, dy) > 16f * density) {
-                        // Not an edge swipe after all: continue as normal interaction
-                        if (mode == Mode.TAP_ONLY) mode = Mode.DRAW
-                        edgeCandidate = null
-                        handler.postDelayed(longPressRunnable, 50L)
+                    } else {
+                        // Cancel only when the finger clearly moves away from the edge or slides along it.
+                        val away = when (edge) { "left" -> -dx; "right" -> dx; "bottom" -> dy; else -> 0f }
+                        if (away > 24f * density || (edge != "bottom" && abs(dy) > 2.5f * threshold) || (edge == "bottom" && abs(dx) > 2.5f * threshold)) {
+                            // Not an edge swipe after all: continue as normal interaction
+                            edgeCandidate = null
+                            if (session.edgeSwipes) handler.postDelayed(longPressRunnable, Math.max(50L, 420L - (SystemClock.uptimeMillis() - event.downTime)))
+                        }
                     }
                 }
 
