@@ -412,6 +412,9 @@ private fun UpdateDialog(state: HomeUiState, update: UpdateInfo, onUpdate: () ->
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                state.updateStatus?.let { res ->
+                    Text(stringResource(res), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
             }
         },
         confirmButton = {
@@ -609,6 +612,9 @@ private fun SettingsDialog(state: HomeUiState, viewModel: HomeViewModel, onDismi
                 TextButton(onClick = { viewModel.checkForUpdates(manual = true) }, enabled = !state.updateChecking) {
                     Icon(Icons.Filled.Refresh, contentDescription = null); Spacer(Modifier.width(6.dp))
                     Text(stringResource(if (state.updateChecking) R.string.update_checking else R.string.update_check))
+                }
+                state.updateStatus?.let { res ->
+                    Text(stringResource(res), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 TextButton(onClick = { viewModel.resetOnboarding(); onDismiss() }) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.show_onboarding))

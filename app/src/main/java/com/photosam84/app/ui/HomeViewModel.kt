@@ -48,7 +48,8 @@ data class HomeUiState(
     val updateAvailable: UpdateInfo? = null,
     val updateChecking: Boolean = false,
     val updateDownloading: Boolean = false,
-    val updateProgress: Int = 0
+    val updateProgress: Int = 0,
+    val updateStatus: Int? = null
 )
 
 @HiltViewModel
@@ -78,18 +79,23 @@ class HomeViewModel @Inject constructor(
     fun checkForUpdates(manual: Boolean = true) {
         if (updateJob?.isActive == true) return
         val app = getApplication<Application>()
-        _state.value = _state.value.copy(updateChecking = true)
+        _state.value = _state.value.copy(updateChecking = true, updateStatus = null)
         updateJob = viewModelScope.launch {
             val info = runCatching { UpdateChecker.fetchLatest() }.getOrNull()
-            _state.value = _state.value.copy(updateChecking = false)
             if (info == null) {
-                if (manual) _messages.tryEmit(app.getString(R.string.update_check_failed))
+                _state.value = _state.value.copy(
+                    updateChecking = false,
+                    updateStatus = if (manual) R.string.update_check_failed else null
+                )
                 return@launch
             }
             if (UpdateChecker.isNewer(BuildConfig.VERSION_NAME, info.version)) {
-                _state.value = _state.value.copy(updateAvailable = info)
-            } else if (manual) {
-                _messages.tryEmit(app.getString(R.string.update_up_to_date))
+                _state.value = _state.value.copy(updateChecking = false, updateAvailable = info, updateStatus = null)
+            } else {
+                _state.value = _state.value.copy(
+                    updateChecking = false,
+                    updateStatus = if (manual) R.string.update_up_to_date else null
+                )
             }
         }
     }
@@ -102,7 +108,7 @@ class HomeViewModel @Inject constructor(
         val info = _state.value.updateAvailable ?: return
         if (_state.value.updateDownloading) return
         val app = getApplication<Application>()
-        _state.value = _state.value.copy(updateDownloading = true, updateProgress = 0)
+        _state.value = _state.value.copy(updateDownloading = true, updateProgress = 0, updateStatus = null)
         viewModelScope.launch {
             try {
                 val apk = UpdateChecker.downloadApk(app, info) { pct ->
@@ -113,15 +119,14 @@ class HomeViewModel @Inject constructor(
                 _state.value = _state.value.copy(updateDownloading = false, updateProgress = 100)
                 launchInstaller(app, apk)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(updateDownloading = false)
-                _messages.tryEmit(app.getString(R.string.update_download_failed))
+                _state.value = _state.value.copy(updateDownloading = false, updateStatus = R.string.update_download_failed)
             }
         }
     }
 
     private fun launchInstaller(app: Application, apk: File) {
         if (!app.packageManager.canRequestPackageInstalls()) {
-            _messages.tryEmit(app.getString(R.string.update_allow_install))
+            _state.value = _state.value.copy(updateStatus = R.string.update_allow_install)
             runCatching {
                 app.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
@@ -137,7 +142,7 @@ class HomeViewModel @Inject constructor(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             app.startActivity(intent)
-        }.onFailure { _messages.tryEmit(app.getString(R.string.update_install_failed)) }
+        }.onFailure { _state.value = _state.value.copy(updateStatus = R.string.update_install_failed) }
     }
 
     private fun loadFromPrefs() {
