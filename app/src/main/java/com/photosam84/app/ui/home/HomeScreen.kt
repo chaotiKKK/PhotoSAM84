@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -565,40 +567,44 @@ private fun OnboardingDialog(onDone: () -> Unit) {
     )
     var page by remember { mutableIntStateOf(0) }
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
-            modifier = Modifier.fillMaxWidth().padding(24.dp)
-        ) {
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(pages[page].first, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(pages[page].second), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDone) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.skip)) }
-                }
-                Text(stringResource(pages[page].third), style = MaterialTheme.typography.bodyLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pages.indices.forEach { i ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = maxHeight)
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(width = if (i == page) 26.dp else 10.dp, height = 10.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(if (i == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
-                        )
+                            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(pages[page].first, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(pages[page].second), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDone) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.skip)) }
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextButton(onClick = onDone, modifier = Modifier.height(48.dp)) { Text(stringResource(R.string.skip)) }
-                    Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = { if (page < pages.size - 1) page++ else onDone() },
-                        modifier = Modifier.height(48.dp).semantics { contentDescription = "Onboarding" }
-                    ) { Text(stringResource(if (page < pages.size - 1) R.string.next else R.string.start)) }
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        Text(stringResource(pages[page].third), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        pages.indices.forEach { i ->
+                            Box(
+                                Modifier.size(width = if (i == page) 26.dp else 10.dp, height = 10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (i == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onDone, modifier = Modifier.height(48.dp)) { Text(stringResource(R.string.skip)) }
+                        Spacer(Modifier.weight(1f))
+                        Button(
+                            onClick = { if (page < pages.size - 1) page++ else onDone() },
+                            modifier = Modifier.height(48.dp).semantics { contentDescription = "Onboarding" }
+                        ) { Text(stringResource(if (page < pages.size - 1) R.string.next else R.string.start)) }
+                    }
                 }
             }
         }

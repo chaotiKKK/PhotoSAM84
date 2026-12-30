@@ -237,6 +237,7 @@ void main() {
 precision highp float;
 in vec2 vLocal;
 uniform vec2 uCenter;
+uniform vec2 uDocSize;
 uniform float uRadius;
 uniform float uHardness;
 uniform float uAspect;

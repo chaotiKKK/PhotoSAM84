@@ -69,7 +69,7 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
     private val longPressRunnable = Runnable {
         if (mode == Mode.DRAW || mode == Mode.NONE || mode == Mode.TAP_ONLY) {
             if (mode == Mode.DRAW && strokeBefore != null) {
-                renderer.cancelStroke()
+                queueEvent { renderer.cancelStroke() }
                 strokeBefore = null
                 strokeLayerId = null
             }
@@ -77,7 +77,7 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
             lpTriggered = true
             mode = Mode.EYEDROPPER
             session.onLongPressEyedropper?.invoke(true)
-            renderer.sampleAt(downX, downY, 22, true)
+            queueEvent { renderer.sampleAt(downX, downY, 22, true) }
             performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
             invalidate()
         }
@@ -203,7 +203,8 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
                     }
                     tool == Tool.EYEDROPPER -> {
                         mode = Mode.EYEDROPPER
-                        renderer.sampleAt(event.x, event.y, 22, true)
+                        val ex = event.x; val ey = event.y
+                        queueEvent { renderer.sampleAt(ex, ey, 22, true) }
                     }
                     tool == Tool.TEXT && !session.clonePicking -> { mode = Mode.TAP_ONLY }
                     tool == Tool.WAND || tool == Tool.AI_CUTOUT || tool == Tool.FILL -> { mode = Mode.TAP_ONLY }
@@ -225,7 +226,7 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
                 maxPointers = max(maxPointers, event.pointerCount)
                 if (mode == Mode.DRAW) {
                     if (strokeBefore != null) {
-                        renderer.cancelStroke()
+                        queueEvent { renderer.cancelStroke() }
                         strokeBefore = null; strokeLayerId = null
                     }
                     mode = Mode.MULTI
@@ -277,7 +278,8 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
                 }
 
                 if (mode == Mode.EYEDROPPER) {
-                    renderer.sampleAt(event.x, event.y, 22, true)
+                    val ex = event.x; val ey = event.y
+                    queueEvent { renderer.sampleAt(ex, ey, 22, true) }
                     totalMove += hypot(event.x - downX, event.y - downY)
                     return true
                 }
@@ -297,7 +299,7 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
                         handler.removeCallbacks(longPressRunnable)
                         edgeCandidate = null
                         if (mode == Mode.DRAW) {
-                            renderer.cancelStroke()
+                            queueEvent { renderer.cancelStroke() }
                             strokeBefore = null; strokeLayerId = null
                         }
                         mode = Mode.EDGE_CONSUMED
@@ -316,13 +318,14 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
                     val idx = event.findPointerIndex(activePointerId)
                     if (idx < 0) return true
                     val x = event.getX(idx); val y = event.getY(idx)
-                    totalMove += hypot(x - downX, y - downY) * 0.001f + 0.5f
-                    if (totalMove > 14f * density) handler.removeCallbacks(longPressRunnable)
+                    totalMove = max(totalMove, hypot(x - downX, y - downY))
+                    if (totalMove > 10f * density) handler.removeCallbacks(longPressRunnable)
                     val p = docPoint(x, y)
                     when {
                         tool.isPaintTool() -> {
                             val pressure = pressureOf(event, idx)
-                            renderer.strokeMove(p[0], p[1], pressure)
+                            val px = p[0]; val py = p[1]
+                            queueEvent { renderer.strokeMove(px, py, pressure) }
                         }
                         tool == Tool.LASSO -> {
                             lassoPoints.add(p[0] to p[1])
@@ -439,7 +442,7 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
 
             MotionEvent.ACTION_CANCEL -> {
                 if (mode == Mode.DRAW && tool.isPaintTool()) {
-                    renderer.cancelStroke()
+                    queueEvent { renderer.cancelStroke() }
                     strokeBefore = null
                 }
                 if (mode == Mode.EYEDROPPER) session.onLoupeEnd?.invoke()
@@ -498,12 +501,15 @@ class EditorGLView(context: Context, private val session: EditorSession) : andro
         activePointerId = event.getPointerId(idx)
         activePointerIndex = idx
         val p = docPoint(event.getX(idx), event.getY(idx))
-        renderer.strokeBegin(p[0], p[1], pressureOf(event, idx), event.getToolType(idx) == MotionEvent.TOOL_TYPE_STYLUS)
+        val pressure = pressureOf(event, idx)
+        val stylus = event.getToolType(idx) == MotionEvent.TOOL_TYPE_STYLUS
+        val px = p[0]; val py = p[1]
+        queueEvent { renderer.strokeBegin(px, py, pressure, stylus) }
         session.onHaptic?.invoke("stroke")
     }
 
     private fun finishStroke() {
-        renderer.strokeEnd()
+        queueEvent { renderer.strokeEnd() }
         val before = strokeBefore
         val layerId = strokeLayerId
         val mask = strokeMask

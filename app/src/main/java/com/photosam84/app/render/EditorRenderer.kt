@@ -86,6 +86,7 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
     private var scratchW = 0
     private var scratchH = 0
 
+    private var dummyTex = 0
     private var selTex = 0
     private var selVersion = -1
     private var selW = 0
@@ -176,6 +177,12 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
         GLES30.glBindVertexArray(0)
+
+        dummyTex = createTexture()
+        val one = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        one.eraseColor(0)
+        uploadTexture(dummyTex, one)
+        one.recycle()
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -598,8 +605,12 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         GLES30.glUniform1i(loc(stampProg, "uSel"), 1)
         val hasSel = session.selection != null && selTex != 0 && !maskTarget
         GLES30.glUniform1i(loc(stampProg, "uUseSel"), if (hasSel) 1 else 0)
-        bindTex(0, if (mode == 3) scratchTex else gpu.tex)
-        bindTex(1, if (selTex != 0) selTex else gpu.tex)
+        // Never bind the render target as a sampler while painting into it (any unit).
+        bindTex(0, if (mode == 3) scratchTex else dummyTex)
+        bindTex(1, if (hasSel && selTex != 0) selTex else dummyTex)
+        bindTex(2, dummyTex)
+        bindTex(3, dummyTex)
+        bindTex(4, dummyTex)
 
         // Colour for the stroke
         val colorArgb = when {
@@ -635,10 +646,41 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         // First dab immediately, so taps paint a dot
         emitStamp(s, docX, docY, pressure, scatter = brush.type == com.photosam84.app.domain.model.BrushType.SPRAY)
         s.started = true
+        requestRender()
+    }
+
+
+    /** Re-establishes all GL state needed to draw brush stamps into the stroke target. */
+    private fun setupStampPass(s: StrokeState) {
+        val doc = session.doc ?: return
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, layerFbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, s.targetTex, 0)
+        GLES30.glViewport(0, 0, doc.width, doc.height)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        if (s.mode == 1) GLES30.glBlendFunc(GLES30.GL_ZERO, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        else GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glUseProgram(stampProg)
+        GLES30.glUniform2f(loc(stampProg, "uDocSize"), doc.width.toFloat(), doc.height.toFloat())
+        GLES30.glUniform1i(loc(stampProg, "uSrc"), 0)
+        GLES30.glUniform1i(loc(stampProg, "uSel"), 1)
+        val hasSel = session.selection != null && selTex != 0 && !s.maskTarget
+        GLES30.glUniform1i(loc(stampProg, "uUseSel"), if (hasSel) 1 else 0)
+        // Never bind the render target as a sampler while painting into it (any unit).
+        bindTex(0, if (s.mode == 3) scratchTex else dummyTex)
+        bindTex(1, if (hasSel && selTex != 0) selTex else dummyTex)
+        bindTex(2, dummyTex)
+        bindTex(3, dummyTex)
+        bindTex(4, dummyTex)
+        GLES30.glUniform1f(loc(stampProg, "uAspect"), s.aspect)
+        GLES30.glUniform1f(loc(stampProg, "uAngle"), s.angle)
+        GLES30.glUniform1f(loc(stampProg, "uHardness"), s.hardness)
+        GLES30.glUniform1f(loc(stampProg, "uGrain"), s.grain)
+        GLES30.glUniform1f(loc(stampProg, "uMode"), s.mode.toFloat())
     }
 
     fun strokeMove(docX: Float, docY: Float, pressure: Float) {
         val s = stroke ?: return
+        setupStampPass(s)
         val k = 1f - s.stabilizer * 0.9f
         s.sx += (docX - s.sx) * k
         s.sy += (docY - s.sy) * k
@@ -662,6 +704,7 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         }
         s.lastMoveX = docX
         s.lastMoveY = docY
+        requestRender()
     }
 
     private fun emitStamp(s: StrokeState, x: Float, y: Float, pressure: Float, scatter: Boolean) {
@@ -735,6 +778,9 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
         val y1 = (s.maxY.toInt() + 1).coerceIn(y0 + 1, h)
         val rw = x1 - x0; val rh = y1 - y0
 
+        // Rendering frames since the last move may have changed the bound FBO: rebind the stroke target.
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, layerFbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, s.targetTex, 0)
         val region = readRegionFromCurrentFbo(x0, y0, rw, rh, w, h)
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glDisable(GLES30.GL_BLEND)
@@ -772,20 +818,11 @@ class EditorRenderer(private val session: EditorSession) : GLSurfaceView.Rendere
     private fun readRegionFromCurrentFbo(x: Int, y: Int, w: Int, h: Int, docW: Int, docH: Int): Bitmap? {
         if (w <= 0 || h <= 0) return null
         val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        GLES30.glReadPixels(x, docH - y - h, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+        // Window Y equals document Y in the layer FBO, so row 0 of the read is the top row of the region.
+        GLES30.glReadPixels(x, y, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
         buf.position(0)
-        val flipped = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        val row = ByteArray(w * 4)
-        val all = ByteArray(w * h * 4)
-        buf.get(all)
-        for (ry in 0 until h) {
-            val src = (h - 1 - ry) * w * 4
-            System.arraycopy(all, src, row, 0, w * 4)
-            flipped.put(row)
-        }
-        flipped.position(0)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        bmp.copyPixelsFromBuffer(flipped)
+        bmp.copyPixelsFromBuffer(buf)
         return bmp
     }
 
